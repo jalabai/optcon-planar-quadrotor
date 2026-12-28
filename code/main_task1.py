@@ -35,8 +35,7 @@ def optimal_transition(prm, xx_ref, uu_ref, task):
   if prm.solver == 'newton':
     xx_init = np.repeat(xx_ref[:,[0]], TT, axis=1)
     uu_init = np.repeat(uu_ref[:,[0]], TT, axis=1)
-    # TODO 6: compute xx, uu, log: Newton's method (algo_newton_optcon.solve) from the initial guess (xx_init, uu_init)
-    raise NotImplementedError("TODO 6: compute xx, uu, log: Newton's method (algo_newton_optcon.solve) from the initial guess (xx_init, uu_init)")
+    xx, uu, log = algo_newton_optcon.solve(dyn, xx_ref, uu_ref, xx_init, uu_init, prm)
     title = "Newton's method"
   elif prm.solver == 'sqp':
     # TODO 11: compute xx, uu, log: SQP (algo_sqp_optcon.solve) from the reference curve as initial guess (not a trajectory)
@@ -49,6 +48,7 @@ def optimal_transition(prm, xx_ref, uu_ref, task):
 
   figures = {}
   figures[f'{task}_trajectory'] = plots.plot_trajectory(xx, uu, xx_ref, uu_ref, dyn.dt, f'{title}: optimal trajectory and desired curve')
+  figures[f'{task}_path'] = plots.plot_path(xx, xx_ref, f'{title}: optimal path and desired curve')
   figures[f'{task}_iterations'] = plots.plot_iterations(log, xx_ref, uu_ref, dyn.dt, f'{title}: intermediate trajectories')
   figures[f'{task}_convergence'] = plots.plot_convergence(log, title)       # with SQP, also the constraint violation
 

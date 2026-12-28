@@ -74,8 +74,18 @@ def ltv_LQR(AA, BB, QQ, RR, SS, QQT, qq, rr, qqT, cc, x0):
     PPtp = PP[:,:,tt+1]
     pptp = pp[:,tt+1] + PPtp @ ct
 
-    # TODO 1: compute KK[:,:,tt], sigma[:,tt], PP[:,:,tt], pp[:,tt]: backward step of the augmented Riccati equation at time tt
-    raise NotImplementedError("TODO 1: compute KK[:,:,tt], sigma[:,tt], PP[:,:,tt], pp[:,tt]: backward step of the augmented Riccati equation at time tt")
+    # With MM = R + B' P B and GG = S + B' P A (P at time tt+1):
+    #   K = - MM^-1 GG,              sigma = - MM^-1 (r + B' (p + P c))
+    #   P = Q + A' P A + GG' K,      p = q + A' (p + P c) + GG' sigma
+    MM = Rt + Bt.T @ PPtp @ Bt
+    GG = St + Bt.T @ PPtp @ At
+
+    KK[:,:,tt] = - np.linalg.solve(MM, GG)
+    sigma[:,tt] = - np.linalg.solve(MM, rt + Bt.T @ pptp)
+
+    PPt = Qt + At.T @ PPtp @ At + GG.T @ KK[:,:,tt]
+    PP[:,:,tt] = 0.5 * (PPt + PPt.T)        # symmetric in exact arithmetic: remove the roundoff
+    pp[:,tt] = qt + At.T @ pptp + GG.T @ sigma[:,tt]
 
   # Forward simulation of the optimal closed-loop system
 

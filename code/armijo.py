@@ -70,7 +70,23 @@ def select_stepsize(cost_fn, JJ, descent_arm, stepsize0, cc, beta, max_iters, pl
   ############################
 
   if plot:
-    # TODO 15: draw the Armijo plot in a new figure: cost_fn along the direction (steps, values), the line JJ + gamma*descent_arm, the Armijo line with cc, and the tested stepsizes
-    raise NotImplementedError("TODO 15: draw the Armijo plot in a new figure: cost_fn along the direction (steps, values), the line JJ + gamma*descent_arm, the Armijo line with cc, and the tested stepsizes")
+    # The cost JJ is subtracted from all the curves: at the last iterations the decrease is
+    # many orders of magnitude smaller than the cost itself
+    steps = np.linspace(0, stepsize0, 21)
+    values = np.array([cost_fn(step) for step in steps]) - JJ
+
+    fig, ax = plt.subplots(figsize=(6.4, 4.2), layout='constrained')
+    ax.plot(steps, values, color='#257de0', lw=2, label=r'$J(u^k + \gamma \Delta u^k) - J(u^k)$')
+    ax.plot(steps, steps * descent_arm, color='#666666', lw=1.5, ls='--', label=r'$\gamma \nabla J(u^k)^\top \Delta u^k$')
+    ax.plot(steps, cc * steps * descent_arm, color='#00b894', lw=2, ls='-.',
+            label=rf'$c \gamma \nabla J(u^k)^\top \Delta u^k$,  $c = {cc}$')
+    if stepsizes:
+      ax.plot(stepsizes, np.array(costs_armijo) - JJ, ls='none', marker='o', ms=8, color='#f47230',
+              markeredgecolor='white', label='tested stepsizes')
+    ax.set_xlabel(r'stepsize $\gamma$')
+    ax.set_ylabel('variation of the cost')
+    ax.grid(color='#e6e6e6', lw=0.8)
+    ax.spines[['top', 'right']].set_visible(False)
+    ax.legend(frameon=False)
 
   return stepsize

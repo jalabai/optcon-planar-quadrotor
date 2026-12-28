@@ -11,6 +11,11 @@ import sympy as sp
 ns = 6    # number of states
 ni = 2    # number of inputs
 
+# Labels of the plots
+state_labels = [r'$y$ [m]', r'$z$ [m]', r'$\phi$ [rad]',
+                r'$\dot{y}$ [m/s]', r'$\dot{z}$ [m/s]', r'$\dot{\phi}$ [rad/s]']
+input_labels = [r'$F_1$ [N]', r'$F_2$ [N]']
+
 dt = 1e-2 # discretization stepsize - Runge-Kutta 4
 
 # Dynamics parameters (Set #3)
