@@ -48,8 +48,18 @@ def linearize(dyn, xx, uu, xx_ref, uu_ref, QQt, RRt, QQT, bounds=None):
 
   for tt in range(TT-1):
 
-    # TODO 2: compute AA[:,:,tt], BB[:,:,tt], QQ[:,:,tt], RR[:,:,tt], SS[:,:,tt], qq[:,tt], rr[:,tt] and add the stage cost to JJ: linearization of the dynamics and quadratic model of the cost at time tt
-    raise NotImplementedError("TODO 2: compute AA[:,:,tt], BB[:,:,tt], QQ[:,:,tt], RR[:,:,tt], SS[:,:,tt], qq[:,tt], rr[:,tt] and add the stage cost to JJ: linearization of the dynamics and quadratic model of the cost at time tt")
+    dfx, dfu = dyn.dynamics(xx[:,tt], uu[:,tt])[1:]
+    AA[:,:,tt] = dfx.T        # dfx, dfu are gradients, i.e., transposed Jacobians
+    BB[:,:,tt] = dfu.T
+
+    ll, dlx, dlu, ddlx, ddlu, dlxu = cst.stagecost(xx[:,tt], uu[:,tt], xx_ref[:,tt], uu_ref[:,tt], QQt, RRt, bounds)
+    QQ[:,:,tt] = ddlx
+    RR[:,:,tt] = ddlu
+    SS[:,:,tt] = dlxu
+    qq[:,tt] = dlx
+    rr[:,tt] = dlu
+
+    JJ += ll
 
   lT, qqT, _ = cst.termcost(xx[:,-1], xx_ref[:,-1], QQT)
   JJ += lT
@@ -113,8 +123,7 @@ def closed_loop_update(dyn, xx, uu, KK, sigma, stepsize):
   xx_new[:,0] = xx[:,0]
 
   for tt in range(TT-1):
-    # TODO 4: compute uu_new[:,tt]: closed-loop update of the input, uu + stepsize*sigma + KK (xx_new - xx)
-    raise NotImplementedError("TODO 4: compute uu_new[:,tt]: closed-loop update of the input, uu + stepsize*sigma + KK (xx_new - xx)")
+    uu_new[:,tt] = uu[:,tt] + stepsize * sigma[:,tt] + KK[:,:,tt] @ (xx_new[:,tt] - xx[:,tt])
     xx_new[:,tt+1] = dyn.dynamics(xx_new[:,tt], uu_new[:,tt], jac=False)[0]
 
   uu_new[:,-1] = uu_new[:,-2]     # not used, for plots only
@@ -175,8 +184,8 @@ def solve(dyn, xx_ref, uu_ref, xx_init, uu_init, prm):
     try:
       if not (np.all(np.isfinite(xx)) and np.all(np.isfinite(uu))):
         raise np.linalg.LinAlgError('the trajectory is not finite')
-      # TODO 3: compute KK, sigma, dx, du, descent_arm, JJ (descent_direction at the current trajectory) and descent_norm, the norm of (dx, du)
-      raise NotImplementedError("TODO 3: compute KK, sigma, dx, du, descent_arm, JJ (descent_direction at the current trajectory) and descent_norm, the norm of (dx, du)")
+      KK, sigma, dx, du, descent_arm, JJ = descent_direction(dyn, xx, uu, xx_ref, uu_ref, prm, QQT)
+      descent_norm = np.sqrt(np.linalg.norm(dx)**2 + np.linalg.norm(du)**2)
     except np.linalg.LinAlgError:
       # the iterates diverged: the LQ problem cannot be solved
       descent_arm, JJ, descent_norm = np.nan, np.inf, np.nan
@@ -206,8 +215,9 @@ def solve(dyn, xx_ref, uu_ref, xx_init, uu_init, prm):
       xx_temp, uu_temp = closed_loop_update(dyn, xx, uu, KK, sigma, stepsize)
       return cst.trajectory_cost(xx_temp, uu_temp, xx_ref, uu_ref, prm.QQt, prm.RRt, QQT, getattr(prm, 'input_bounds', None))
 
-    # TODO 5: compute stepsize: Armijo rule on the cost (armijo.select_stepsize with cost_fn, JJ, descent_arm)
-    raise NotImplementedError("TODO 5: compute stepsize: Armijo rule on the cost (armijo.select_stepsize with cost_fn, JJ, descent_arm)")
+    stepsize = armijo.select_stepsize(cost_fn, JJ, descent_arm, prm.armijo_stepsize0, prm.armijo_c,
+                                      prm.armijo_beta, prm.armijo_max_iters,
+                                      plot=getattr(prm, 'show_descent_plot', False))
     log['stepsize'].append(stepsize)
 
     # Step 3: update the trajectory (closed loop)

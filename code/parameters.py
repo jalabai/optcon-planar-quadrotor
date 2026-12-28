@@ -14,8 +14,10 @@ import numpy as np
 
 tf = 10.0                           # final time in seconds
 
-reference_angle_initial_deg = 0.0
-reference_angle_final_deg = 30.0
+# Positions (y, z) of the two hovering equilibria of Task 1 (Parameter Set #3). The other
+# components of the state and the inputs are given by dynamics.hovering_equilibrium
+position_initial = np.array([0.0, 1.0])
+position_final = np.array([1.5, 0.0])
 
 transition_fraction = 0.2           # fraction of the horizon used by the smooth transition
 
@@ -23,20 +25,22 @@ transition_fraction = 0.2           # fraction of the horizon used by the smooth
 # Optimal trajectory generation
 #######################################
 
-# Quadratic cost
-QQt = np.diag([10.0, 1.0])
-RRt = np.eye(1)
+# Quadratic cost, x = [y, z, phi, y_dot, z_dot, phi_dot], u = [F1, F2]
+QQt = np.diag([10.0, 10.0, 1.0, 1.0, 1.0, 0.1])
+RRt = 0.1 * np.eye(2)
 
 # Method for the trajectory generation: 'newton' or 'sqp'
 solver = 'newton'
 
 # Newton's method / SQP
 max_iters = 100
-term_cond = 1e-6
+term_cond = 1e-5                    # below this the decrease of the cost (about the square of the norm)
+                                    # is at the level of roundoff, and the Armijo test is meaningless
 
 # Armijo parameters
 armijo_stepsize0 = 1.0
-armijo_c = 0.5
+armijo_c = 0.1                      # below 1/2: the full Newton step on a quadratic cost decreases it
+                                    # by exactly 1/2 |slope|, so with 1/2 it is accepted or not by roundoff
 armijo_beta = 0.7
 armijo_max_iters = 30
 
@@ -44,11 +48,12 @@ armijo_max_iters = 30
 # Trajectory tracking
 #######################################
 
-QQt_reg = np.diag([1e2, 1e1])
-RRt_reg = np.eye(1)
-QQT_reg = np.diag([1e2, 1e1])
+QQt_reg = np.diag([1e2, 1e2, 1e1, 1e1, 1e1, 1.0])
+RRt_reg = np.eye(2)
+QQT_reg = np.diag([1e2, 1e2, 1e1, 1e1, 1e1, 1.0])
 
-tracking_x0_perturbation = np.array([0.3, 0.0])   # added to the initial state of the trajectory
+# added to the initial state of the trajectory
+tracking_x0_perturbation = np.array([0.2, -0.2, 0.1, 0.0, 0.0, 0.0])
 
 # MPC
 mpc_T_pred = 50               # prediction horizon (samples)
@@ -57,10 +62,12 @@ mpc_max_iters = 3             # maximum number of iterations of the method at ea
 
 # Box constraint on the input of the MPC, through a relaxed log barrier (cost.input_barrier)
 # None: no constraint. The input of the reference curve must be strictly inside the box.
-mpc_u_min = np.array([-0.3])  # None: no constraint; one entry per input
-mpc_u_max = np.array([1.0])
+# The propellers only push (F >= 0). With the upper bound m*g the box is centered at the hovering
+# thrust m*g/2 = 7.3575 N, where the gradient of the barrier is then zero: no bias at hovering.
+mpc_u_min = np.array([0.0, 0.0])        # None: no constraint; one entry per input
+mpc_u_max = np.array([14.715, 14.715])
 mpc_barrier_eps = 0.1         # weight of the barrier
-mpc_barrier_delta = 1.3e-3    # below this distance from a bound the log is continued by a quadratic of
+mpc_barrier_delta = 1.5e-2    # below this distance from a bound the log is continued by a quadratic of
                               # curvature eps/delta^2: keep it small (about 1e-3 of the width of the box)
                               # so that the continuation is stiff with respect to the tracking weights
 
