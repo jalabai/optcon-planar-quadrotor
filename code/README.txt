@@ -2,7 +2,7 @@ OPTCON-RL 2026/2027 - Course Project #2
 Optimal Control of a Planar Quadrotor (Parameter Set #3)
 ========================================================
 
-Group XX: Name Surname, Name Surname, Name Surname
+Group 18: Zhala Babayeva,
 
 The project generates optimal trajectories for a planar quadrotor with Newton's
 method, and tracks them with LQR and with nonlinear MPC with bounds on the thrusts.
