@@ -1,6 +1,6 @@
 #
 # OPTCON-RL 2026/2027
-# Task 2 - Trajectory generation (II): smooth reference, Newton's method or SQP
+# Task 2 - Trajectory generation (II): smooth reference, Newton's method
 #
 
 import numpy as np
@@ -16,7 +16,7 @@ from main_task1 import optimal_transition
 def run(prm):
   """
     Optimal transition between two equilibria along the smooth reference curve
-    (reference_curve.smooth_reference), with the method chosen by prm.solver
+    (reference_curve.smooth_reference), with Newton's method
 
     Saves x_gen.npy, u_gen.npy in prm.save_dir: the trajectory tracked in Task 3
 

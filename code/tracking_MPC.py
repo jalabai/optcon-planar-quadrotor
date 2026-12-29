@@ -2,7 +2,7 @@
 # OPTCON-RL 2026/2027
 # Tracking of the reference curve via nonlinear MPC
 # At each time the optimal control problem on the prediction window is solved
-# with Newton's method or with the SQP method, using the nonlinear dynamics
+# with Newton's method, using the nonlinear dynamics
 #
 
 import io
@@ -12,7 +12,6 @@ import contextlib
 import numpy as np
 
 import algo_newton_optcon
-import algo_sqp_optcon
 
 
 def shift_guess(dyn, xx_prev, uu_prev, uu_ref_win):
@@ -60,7 +59,7 @@ def track(dyn, xx_ref, uu_ref, x0, prm):
 
       subj.to  x_{tau+1} = f(x_tau, u_tau),   x_t = measured state
 
-    is solved with algo_newton_optcon.solve or algo_sqp_optcon.solve, starting from the
+    is solved with algo_newton_optcon.solve, starting from the
     previous solution shifted by one step, and the first input is applied to
     the system. Close to the end of the trajectory the window is shortened.
 
@@ -69,9 +68,8 @@ def track(dyn, xx_ref, uu_ref, x0, prm):
       - xx_ref (ns, TT), uu_ref (ni, TT): curve to be tracked (the reference curve of Task 2:
         it does not need to be a trajectory of the system)
       - x0 (ns,): initial condition of the system
-      - prm: parameters (QQt_reg, RRt_reg, QQT_reg, mpc_T_pred, mpc_solver,
+      - prm: parameters (QQt_reg, RRt_reg, QQT_reg, mpc_T_pred,
         mpc_max_iters, term_cond, armijo_*)
-          mpc_solver: 'newton' or 'sqp'
           mpc_max_iters: maximum number of iterations of the method at each time
           mpc_u_min, mpc_u_max (ni,) (optional, None: no constraint): box constraint on the
             input, imposed through the relaxed barrier b(u) = cost.input_barrier(u, bounds) with
@@ -88,10 +86,6 @@ def track(dyn, xx_ref, uu_ref, x0, prm):
   """
   ns, TT = xx_ref.shape
   ni = uu_ref.shape[0]
-
-  if prm.mpc_solver not in ('newton', 'sqp'):
-    raise ValueError(f"mpc_solver must be 'newton' or 'sqp', not {prm.mpc_solver!r}")
-  solver = algo_newton_optcon if prm.mpc_solver == 'newton' else algo_sqp_optcon
 
   # Parameters of the problem solved at each time: the weights of the regulator
   # take the place of the ones used for the trajectory generation
@@ -138,8 +132,10 @@ def track(dyn, xx_ref, uu_ref, x0, prm):
 
     # Solution of the nonlinear problem on the window (the iterations are not printed)
 
-    # TODO 22: compute xx_sol, uu_sol and uu[:,tt]: solution of the problem on the window from the measured state, and its first input, applied to the system
-    raise NotImplementedError("TODO 22: compute xx_sol, uu_sol and uu[:,tt]: solution of the problem on the window from the measured state, and its first input, applied to the system")
+    with contextlib.redirect_stdout(io.StringIO()):
+      xx_sol, uu_sol, _ = algo_newton_optcon.solve(dyn, xx_win, uu_win, xx_guess, uu_guess, prm_win)
+
+    uu[:,tt] = uu_sol[:,0]                # receding horizon: only the first input is applied
     xx[:,tt+1] = dyn.dynamics(xx[:,tt], uu[:,tt], jac=False)[0]
 
   uu[:,-1] = uu[:,-2]     # not used, for plots only

@@ -36,8 +36,21 @@ def input_barrier(uu, bounds):
   """
   u_min, u_max, eps, delta = bounds
 
-  # TODO 24: compute bb, dbu (ni,), ddbu (ni,): value, gradient and diagonal of the Hessian of the relaxed barrier
-  raise NotImplementedError("TODO 24: compute bb, dbu (ni,), ddbu (ni,): value, gradient and diagonal of the Hessian of the relaxed barrier")
+  def phi(dist):
+    # value, first and second derivative of phi at the distances from a bound
+    log_part = dist >= delta
+    safe = np.where(log_part, dist, delta)      # no logarithm of the distances below delta
+    value = np.where(log_part, - np.log(safe), - np.log(delta) + 0.5 * (((dist - 2*delta) / delta)**2 - 1))
+    first = np.where(log_part, - 1 / safe, (dist - 2*delta) / delta**2)
+    second = np.where(log_part, 1 / safe**2, 1 / delta**2)
+    return value, first, second
+
+  value_max, first_max, second_max = phi(u_max - uu)
+  value_min, first_min, second_min = phi(uu - u_min)
+
+  bb = eps * np.sum(value_max + value_min)
+  dbu = eps * (first_min - first_max)           # the distance u_max - u decreases with u
+  ddbu = eps * (second_min + second_max)
 
   return bb, dbu, np.diag(ddbu)
 

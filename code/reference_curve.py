@@ -8,6 +8,7 @@
 #
 
 import numpy as np
+import sympy as sp
 
 import dynamics as dyn
 
@@ -40,19 +41,29 @@ def step_reference(TT, prm):
 
 def smooth_reference(TT, prm):
   """
-    Smooth desired state-input curve: any smooth curve that starts and finishes at an
-    equilibrium of the system (e.g., a shape drawn in the workspace, a circular path, ...);
-    it does not need to be a trajectory of the system, nor to connect the equilibria of
-    step_reference.
+    Smooth desired state-input curve: the quadrotor hovers at position_initial, flies once along
+    an infinity sign centered there (first the right loop, then the left one) and hovers again at
+    the same point
 
-    For the pendulum, as an example: a smooth transition of the angle, with the fifth-order
-    polynomial 10 s^3 - 15 s^4 + 6 s^5 (zero velocity and acceleration at both ends) on the
-    fraction transition_fraction of the horizon, centered at TT/2, and the input that keeps
-    the pendulum at equilibrium at each angle
+      y = y_0 + w/2 sin(alpha(t)),   z = z_0 + h/2 sin(2 alpha(t)),   alpha from 0 to 2 pi
+
+    with w and h its width and height. The infinity sign takes the fraction transition_fraction of the horizon, centered in it. The angle
+    alpha follows the ninth-order polynomial with zero derivatives up to the fourth at both ends.
+
+    The roll angle and the thrusts follow from the path (the position is a flat output):
+
+      m y_ddot + f y_dot = - F sin(phi),   m z_ddot + f z_dot + m g = F cos(phi),   F = F1 + F2
+      J phi_ddot + f phi_dot = d (F1 - F2)
+
+    phi_ddot contains the fourth derivative of the position: this is why alpha must be so smooth,
+    with a fifth-order polynomial phi_dot would jump at the beginning and at the end of the curve.
+
+    The curve satisfies the continuous-time dynamics, but it is not a trajectory of the
+    discrete-time system, whose input is constant over each sampling interval.
 
     Args
       - TT: number of samples
-      - prm: parameters (reference_angle_initial_deg, reference_angle_final_deg, transition_fraction)
+      - prm: parameters (position_initial, infinity_width, infinity_height, transition_fraction)
 
     Return
       - xx_ref (ns, TT), uu_ref (ni, TT)
@@ -61,7 +72,35 @@ def smooth_reference(TT, prm):
       TT = int(round(prm.tf / dyn.dt))
       xx_ref, uu_ref = reference_curve.smooth_reference(TT, prm)
   """
-  # TODO 17: compute xx_ref (ns, TT), uu_ref (ni, TT): smooth reference curve, starting and finishing at equilibria
-  raise NotImplementedError("TODO 17: compute xx_ref (ns, TT), uu_ref (ni, TT): smooth reference curve, starting and finishing at equilibria")
+  time = np.arange(TT) * dyn.dt
+  duration = prm.transition_fraction * time[-1]          # duration of the infinity sign
+  t_start = (time[-1] - duration) / 2
+
+  # Symbolic curve as a function of the time from the beginning of the infinity sign
+
+  t = sp.symbols('t', real=True)
+  ss = t / duration
+  alpha = 2 * sp.pi * (126 * ss**5 - 420 * ss**6 + 540 * ss**7 - 315 * ss**8 + 70 * ss**9)
+
+  y_0, z_0 = (float(pp) for pp in prm.position_initial)
+  yy = y_0 + prm.infinity_width / 2 * sp.sin(alpha)
+  zz = z_0 + prm.infinity_height / 2 * sp.sin(2 * alpha)
+
+  force_y = dyn.mm * yy.diff(t, 2) + dyn.ff * yy.diff(t)
+  force_z = dyn.mm * zz.diff(t, 2) + dyn.ff * zz.diff(t) + dyn.mm * dyn.gg
+
+  phi = sp.atan2(- force_y, force_z)
+  force = sp.sqrt(force_y**2 + force_z**2)                                # F1 + F2
+  difference = (dyn.JJ * phi.diff(t, 2) + dyn.ff * phi.diff(t)) / dyn.dd  # F1 - F2
+
+  curve = [yy, zz, phi, yy.diff(t), zz.diff(t), phi.diff(t), (force + difference) / 2, (force - difference) / 2]
+  curve_fn = sp.lambdify(t, curve, modules='numpy', cse=True)
+
+  # Before and after the infinity sign: hovering, i.e., the values of the curve at its ends
+
+  values = np.array(curve_fn(np.clip(time - t_start, 0, duration)))
+
+  xx_ref = values[:dyn.ns]
+  uu_ref = values[dyn.ns:]
 
   return xx_ref, uu_ref

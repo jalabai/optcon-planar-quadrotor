@@ -8,12 +8,11 @@ import matplotlib.pyplot as plt
 
 import cost as cst
 import armijo
-import armijo_merit
 import algo_newton_optcon
-import algo_sqp_optcon
 import dynamics
 
 BLUE, ORANGE, BLACK = '#257de0', '#f47230', '#191919'
+RUN_COLORS = [BLUE, ORANGE, '#00b894', '#f2a600', '#ee7fac']     # one for each run
 BLUES = ['#84b9f3', '#519ced', '#2370cd', '#0e3d7e']      # light to dark: first to last iterates
 
 
@@ -130,15 +129,12 @@ def plot_iterations(log, xx_ref, uu_ref, dt, title, n_show=4):
 
 def plot_convergence(log, title):
   """
-    Norm of the descent direction and cost along the iterations (semi-logarithmic scale),
-    plus the constraint violation when available (SQP)
+    Norm of the descent direction and cost along the iterations (semi-logarithmic scale)
 
     Example
       fig = plots.plot_convergence(log, "Newton's method")       # log returned by solve
   """
   panels = [('descent_norm', 'norm of the descent direction'), ('cost', 'cost')]
-  if 'constraint_norm' in log:
-    panels.append(('constraint_norm', 'constraint violation'))
 
   fig, axes = plt.subplots(1, len(panels), figsize=(4.6 * len(panels), 3.8), layout='constrained')
   for ax, (key, label) in zip(axes, panels):
@@ -177,33 +173,6 @@ def plot_armijo(dyn, log, kk, xx_ref, uu_ref, prm):
   return fig, cost_fn, JJ, descent_arm
 
 
-def plot_armijo_merit(dyn, log, kk, xx_ref, uu_ref, prm):
-  """
-    Armijo descent direction plot of iteration kk of the SQP method: merit function
-    along the direction, its tangent at zero and the Armijo line, with the tested stepsizes
-
-    Return
-      - fig, merit_fn, M0, DM0: the figure and the quantities given to armijo_merit.select_stepsize
-
-    Example
-      fig, merit_fn, M0, DM0 = plots.plot_armijo_merit(dyn, log, 0, xx_ref, uu_ref, prm)   # log of algo_sqp_optcon.solve
-  """
-  QQT = getattr(prm, 'QQT', None)
-  if QQT is None:
-    QQT = cst.terminal_weight(dyn, xx_ref[:,-1], uu_ref[:,-1], prm.QQt, prm.RRt)
-  xx, uu = log['xx_iters'][kk], log['uu_iters'][kk]
-
-  dx, du, lmbd_qp, ss, M0, DM0, JJ = algo_sqp_optcon.descent_direction(dyn, xx, uu, xx_ref, uu_ref, prm, QQT)
-  merit_fn = algo_sqp_optcon.merit_function(dyn, xx, uu, dx, du, xx_ref, uu_ref, prm, QQT, ss)
-
-  armijo_merit.select_stepsize(merit_fn, M0, DM0, prm.armijo_stepsize0, prm.armijo_c, prm.armijo_beta,
-                               prm.armijo_max_iters, plot=True)
-  fig = plt.gcf()
-  fig.axes[0].set_title(f'Armijo on the merit function, iteration {kk}')
-
-  return fig, merit_fn, M0, DM0
-
-
 def plot_tracking_error(runs, xx_des, dt, title, target='gen'):
   """
     Norm of the tracking error for a list of runs (label, xx, uu), with respect to
@@ -214,8 +183,16 @@ def plot_tracking_error(runs, xx_des, dt, title, target='gen'):
       fig = plots.plot_tracking_error(runs, xx_gen, dyn.dt, 'LQR: tracking error')
       fig = plots.plot_tracking_error(runs, xx_ref, dyn.dt, 'MPC: tracking error', target='ref')
   """
-  # TODO 21: compute fig: figure of the norm of the tracking error xx - xx_des of each run along time, semilog
-  raise NotImplementedError("TODO 21: compute fig: figure of the norm of the tracking error xx - xx_des of each run along time, semilog")
+  time = np.arange(xx_des.shape[1]) * dt
+
+  fig, ax = plt.subplots(figsize=(7.5, 4.2), layout='constrained')
+  for (label, xx, _), color in zip(runs, RUN_COLORS):
+    ax.semilogy(time, np.linalg.norm(xx - xx_des, axis=0), color=color, lw=2, label=label)
+  ax.set_xlabel('time [s]')
+  ax.set_ylabel(rf'$\|x_t - x_t^{{{target}}}\|$')
+  style_axes(ax)
+  ax.set_title(title)
+  ax.legend(frameon=False)
 
   return fig
 
@@ -229,7 +206,29 @@ def plot_inputs(runs, dt, title, u_min=None, u_max=None):
       runs = [('perturbation x 1.0', xx, uu)]                   # e.g., the runs of the MPC
       fig = plots.plot_inputs(runs, dyn.dt, 'MPC: inputs', prm.mpc_u_min, prm.mpc_u_max)
   """
-  # TODO 25: compute fig: figure of the inputs of the runs along time, with the box [u_min, u_max] if given
-  raise NotImplementedError("TODO 25: compute fig: figure of the inputs of the runs along time, with the box [u_min, u_max] if given")
+  ni, TT = runs[0][2].shape
+  time = np.arange(TT) * dt
+  names = getattr(dynamics, 'input_labels', [f'$u_{ii+1}$' for ii in range(ni)])
+
+  fig, axes = plt.subplots(ni, 1, sharex=True, squeeze=False, figsize=(7.5, 2.4 * ni + 0.8), layout='constrained')
+  for ii, ax in enumerate(axes[:,0]):
+    for (label, _, uu), color in zip(runs, RUN_COLORS):
+      ax.plot(time, uu[ii], color=color, lw=2, label=label)
+    if u_min is not None and u_max is not None:
+      # the region outside the box is shaded
+      margin = 0.08 * (u_max[ii] - u_min[ii])
+      low = min(min(uu[ii].min() for _, _, uu in runs), u_min[ii]) - margin
+      high = max(max(uu[ii].max() for _, _, uu in runs), u_max[ii]) + margin
+      ax.axhspan(low, u_min[ii], color='#efefef', zorder=0)
+      ax.axhspan(u_max[ii], high, color='#efefef', zorder=0)
+      ax.axhline(u_min[ii], color=BLACK, lw=1.2, ls='--', label='bounds')
+      ax.axhline(u_max[ii], color=BLACK, lw=1.2, ls='--')
+      ax.set_ylim(low, high)
+    ax.set_ylabel(names[ii])
+    style_axes(ax)
+  axes[-1,0].set_xlabel('time [s]')
+  fig.suptitle(title)
+  handles, labels = axes[0,0].get_legend_handles_labels()
+  fig.legend(handles, labels, loc='outside lower center', ncols=len(handles), frameon=False)
 
   return fig
