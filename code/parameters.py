@@ -8,6 +8,9 @@
 
 import numpy as np
 
+import dynamics as dyn
+from cost import terminal_weight
+
 #######################################
 # Reference curve
 #######################################
@@ -19,7 +22,10 @@ tf = 10.0                           # final time in seconds
 position_initial = np.array([0.0, 1.0])
 position_final = np.array([1.5, 0.0])
 
-transition_fraction = 0.2           # fraction of the horizon used by the smooth transition
+# Smooth curve of Task 2: an infinity sign centered at position_initial, hovering before and after
+infinity_width = 2.0                # [m]
+infinity_height = 0.8               # [m]
+transition_fraction = 0.85          # fraction of the horizon used by the smooth transition (the infinity sign)
 
 #######################################
 # Optimal trajectory generation
@@ -29,10 +35,7 @@ transition_fraction = 0.2           # fraction of the horizon used by the smooth
 QQt = np.diag([10.0, 10.0, 1.0, 1.0, 1.0, 0.1])
 RRt = 0.1 * np.eye(2)
 
-# Method for the trajectory generation: 'newton' or 'sqp'
-solver = 'newton'
-
-# Newton's method / SQP
+# Newton's method
 max_iters = 100
 term_cond = 1e-5                    # below this the decrease of the cost (about the square of the norm)
                                     # is at the level of roundoff, and the Armijo test is meaningless
@@ -50,15 +53,19 @@ armijo_max_iters = 30
 
 QQt_reg = np.diag([1e2, 1e2, 1e1, 1e1, 1e1, 1.0])
 RRt_reg = np.eye(2)
-QQT_reg = np.diag([1e2, 1e2, 1e1, 1e1, 1e1, 1.0])
+# Terminal weight: cost to go of the infinite-horizon LQR at hovering (solution of the DARE). The
+# MPC then accounts for what happens after its short prediction window
+QQT_reg = terminal_weight(dyn, *dyn.hovering_equilibrium(*position_initial), QQt_reg, RRt_reg)
 
 # added to the initial state of the trajectory
 tracking_x0_perturbation = np.array([0.2, -0.2, 0.1, 0.0, 0.0, 0.0])
+mpc_perturbation_scales = [1.0, 2.0, 5.0]   # multiples of the perturbation tested in Task 4; with the
+                                            # last one the input bounds are active
 
 # MPC
 mpc_T_pred = 50               # prediction horizon (samples)
-mpc_solver = 'newton'         # method used to solve the problem at each time: 'newton' or 'sqp'
-mpc_max_iters = 3             # maximum number of iterations of the method at each time
+mpc_max_iters = 10            # maximum number of iterations of the method at each time (usually 1 or 2 are
+                              # enough; with too few, the bounds can be violated when they are active)
 
 # Box constraint on the input of the MPC, through a relaxed log barrier (cost.input_barrier)
 # None: no constraint. The input of the reference curve must be strictly inside the box.

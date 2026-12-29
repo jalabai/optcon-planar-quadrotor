@@ -27,8 +27,7 @@ def run(prm):
   runs = []
   for scale in [0.5, 1.0, 2.0]:
     x0 = xx_gen[:,0] + scale * prm.tracking_x0_perturbation
-    # TODO 20: compute xx, uu: LQR tracking of (xx_gen, uu_gen) from x0 (tracking_LQR.track)
-    raise NotImplementedError("TODO 20: compute xx, uu: LQR tracking of (xx_gen, uu_gen) from x0 (tracking_LQR.track)")
+    xx, uu = tracking_LQR.track(dyn, xx_gen, uu_gen, x0, prm)
     runs.append((f'perturbation x {scale}', xx, uu))
 
   common.save_array(prm, 'x_lqr.npy', runs[1][1])
@@ -37,6 +36,8 @@ def run(prm):
   figures = {}
   figures['task3_trajectory'] = plots.plot_trajectory(runs[1][1], runs[1][2], xx_gen, uu_gen, dyn.dt,
                                                     'LQR tracking', labels=('LQR', 'generated'))
+  figures['task3_path'] = plots.plot_path(runs[1][1], xx_gen, 'LQR tracking: path', labels=('LQR', 'generated'))
+  figures['task3_inputs'] = plots.plot_inputs(runs, dyn.dt, 'LQR tracking: inputs')
   figures['task3_error'] = plots.plot_tracking_error(runs, xx_gen, dyn.dt, 'LQR: tracking error')
 
   common.finalize(prm, figures)

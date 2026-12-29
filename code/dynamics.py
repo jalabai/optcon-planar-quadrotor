@@ -3,7 +3,7 @@
 # Dynamics of the system: planar quadrotor (Parameter Set #3)
 # Discrete-time nonlinear dynamics (Runge-Kutta 4) and its gradients
 #
-#
+
 
 import numpy as np
 import sympy as sp
